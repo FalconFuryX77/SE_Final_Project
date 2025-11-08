@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoVision - Global Energy Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .chart-container { position: relative; height: 350px; width: 100%; }
+        .tab-active { border-color: #4f46e5; color: #4f46e5; background-color: #eef2ff; }
+        .tab-inactive { border-color: transparent; color: #6b7280; }
+        .kpi-card:hover { transform: translateY(-5px); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+        .model-button {
+            padding: 6px 12px;
+            border: 1px solid #D1D5DB; 
+            background-color: #ffffff; 
+            color: #374151; 
+            border-radius: 6px; 
+            font-size: 0.875rem; 
+            font-weight: 500; 
+            cursor: pointer;
+            transition: all 0.1s ease-in-out;
+            white-space: nowrap;
+        }
+        .model-button:hover {
+            background-color: #F9FAFB; 
+        }
+        .model-button-active {
+            border-color: #4338CA; 
+            background-color: #EEF2FF; 
+            color: #3730A3; 
+            font-weight: 600; 
+            box-shadow: 0 0 0 1px #4338CA;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div id="app-container" class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <div id="loading-state" class="text-center py-20">
+            <h2 class="text-2xl font-semibold text-gray-700">Loading Dashboard Data...</h2>
+        </div>
+        
+        <template id="dashboard-template">
+            <header class="mb-8">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h1 class="text-3xl sm:text-4xl font-bold text-gray-900">EcoVision Dashboard</h1>
+                        <p class="text-md text-gray-600 mt-1">Predictive Insights for a Sustainable Energy Future</p>
+                    </div>
+                    <img src="FullLogo_Transparent_NoBuffer.png" alt="EcoVision Logo" class="h-16 w-auto">
+                </div>
+            </header>
+
+            <div class="mb-8 border-b border-gray-200">
+                <nav class="-mb-px flex space-x-6" aria-label="Tabs">
+                    <button onclick="changeTab('dashboard')" id="tab-dashboard" class="tab-active whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm">Global Dashboard</button>
+                    <button onclick="changeTab('country')" id="tab-country" class="tab-inactive whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm">Country Analysis</button>
+                    <button onclick="changeTab('simulation')" id="tab-simulation" class="tab-inactive whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm">Forecasting & Simulation</button>
+                    <button onclick="changeTab('comparison')" id="tab-comparison" class="tab-inactive whitespace-nowrap py-3 px-1 border-b-2 font-medium text-sm">Comparison</button>
+                </nav>
+            </div>
+
+            <main>
+                <div id="content-dashboard">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <div class="kpi-card bg-white p-5 rounded-xl shadow-md"><h3 class="text-sm font-medium text-gray-500">Total Power Generation</h3><p id="kpi-total-gen" class="mt-2 text-3xl font-bold text-gray-900">...</p></div>
+                        <div class="kpi-card bg-white p-5 rounded-xl shadow-md"><h3 class="text-sm font-medium text-gray-500">Global Renewable Share</h3><p id="kpi-renewable-share" class="mt-2 text-3xl font-bold text-indigo-600">...</p></div>
+                        <div class="kpi-card bg-white p-5 rounded-xl shadow-md"><h3 class="text-sm font-medium text-gray-500">Top Consumer</h3><p id="kpi-top-consumer" class="mt-2 text-3xl font-bold text-gray-900">...</p><p id="kpi-top-consumer-val" class="text-xs text-gray-500 mt-1">&nbsp;</p></div>
+                        <div class="kpi-card bg-white p-5 rounded-xl shadow-md"><h3 class="text-sm font-medium text-gray-500">Access to Electricity</h3><p class="mt-2 text-3xl font-bold text-gray-900">91.6%</p></div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-xl shadow-md"><h3 class="font-semibold text-lg mb-4">Generation: Renewable vs. Non-Renewable</h3><div class="chart-container"><canvas id="generationMixChart"></canvas></div></div>
+                        <div class="bg-white p-6 rounded-xl shadow-md"><h3 class="font-semibold text-lg mb-4">Renewable Energy Mix (TWh)</h3><div class="chart-container"><canvas id="renewableMixChart"></canvas></div></div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-md mt-6"><h3 class="font-semibold text-lg mb-4">Top Countries by Renewable Generation Mix (TWh)</h3><div class="chart-container" style="height: 450px;"><canvas id="topCountriesChart"></canvas></div></div>
+                </div>
+
+                <div id="content-country" class="hidden">
+                    <div class="mb-6 bg-white p-6 rounded-xl shadow-md">
+                        <div>
+                            <label for="country-select" class="block text-sm font-medium text-gray-700">1. Select a Country</label>
+                            <select id="country-select" class="mt-1 block w-full max-w-xs pl-3 pr-10 py-2 text-base border-gray-300 rounded-md"></select>
+                        </div>
+                        <div class="mt-6">
+                            <label class="block text-sm font-medium text-gray-700">2. Select Models to Compare (Click to toggle)</label>
+                            <div id="model-button-container" class="mt-2 flex flex-wrap gap-2">
+                                <button class="model-button model-button-active" data-model="ARIMA">ARIMA</button>
+                                <button class="model-button" data-model="Prophet">Prophet</button>
+                                <button class="model-button" data-model="Holt">Holt's Smoothing</button>
+                                <button class="model-button" data-model="Theta">Theta Model</button>
+                                <button class="model-button" data-model="SARIMAX">SARIMAX</button>
+                                <button class="model-button" data-model="LSTM">LSTM</button>
+                                <button class="model-button" data-model="LinearRegression">Linear Regression</button>
+                            </div>
+                            <div class="mt-6 space-y-3 text-xs text-gray-600 border-t pt-4">
+                                <p><strong>ARIMA:</strong> (Autoregressive Integrated Moving Average) A classic statistical model. Great at capturing basic trends and patterns from a single time series.</p>
+                                <p><strong>Prophet:</strong> A modern model by Facebook. Excellent at handling complex trends, yearly seasonality, and is very robust to missing data.</p>
+                                <p><strong>Holt's Smoothing:</strong> An exponential smoothing model that is excellent at forecasting data with a clear trend (but no seasonality).</p>
+                                <p><strong>Theta Model:</strong> A strong statistical model that has performed very well in forecasting competitions. Known for its reliability in capturing long-term trends.</p>
+                                <p><strong>SARIMAX:</strong> An advanced version of ARIMA that can also model seasonal patterns (e.g., yearly cycles), making it more powerful.</p>
+                                <p><strong>LSTM:</strong> (Long Short-Term Memory) A deep learning model. Can learn very complex, non-linear patterns from "memory" of past events. Computationally intensive but very powerful.</p>
+                                <p><strong>Linear Regression:</strong> Fits a straight line to the historical data. Simple and fast, but assumes the trend will continue linearly forever.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white p-6 rounded-xl shadow-md">
+                            <h3 class="font-semibold text-lg mb-4">Energy Consumption Trend (TWh)</h3>
+                            <div class="chart-container"><canvas id="countryConsumptionChart"></canvas></div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-md">
+                            <h3 id="forecast-chart-title" class="font-semibold text-lg mb-4">7-Year Consumption Forecast</h3>
+                            <div class="chart-container"><canvas id="countryForecastChart"></canvas></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="content-simulation" class="hidden">
+                       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                             <div class="lg:col-span-1 bg-white p-6 rounded-xl shadow-md"><h3 class="font-semibold text-lg mb-4 border-b pb-2">Simulation Controls</h3><div class="space-y-6"><div><label for="sim-country-select" class="block text-sm font-medium text-gray-700">Target Country</label><select id="sim-country-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 rounded-md"></select></div><div><label for="gdp-slider" class="block text-sm font-medium text-gray-700">Projected GDP Growth (%): <span id="gdp-value" class="font-bold text-indigo-600">3.5</span>%</label><input id="gdp-slider" type="range" min="0" max="10" value="3.5" step="0.1" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"></div><div><label for="carbon-slider" class="block text-sm font-medium text-gray-700">Carbon Tax ($/ton): $<span id="carbon-value" class="font-bold text-indigo-600">50</span></label><input id="carbon-slider" type="range" min="0" max="200" value="50" step="5" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"></div><div><label for="investment-slider" class="block text-sm font-medium text-gray-700">Renewable Investment (Billion $): $<span id="investment-value" class="font-bold text-indigo-600">100</span></label><input id="investment-slider" type="range" min="0" max="500" value="100" step="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"></div><button onclick="runSimulation()" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700">Run Simulation</button></div></div>
+                             <div class="lg:col-span-2 space-y-6">
+                                 <div class="bg-white p-6 rounded-xl shadow-md"><h3 class="font-semibold text-lg mb-4">Supply vs. Demand Forecast (TWh)</h3><div class="chart-container"><canvas id="supplyDemandChart"></canvas></div></div>
+                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                     <div class="kpi-card bg-white p-5 rounded-xl shadow-md"><h3 class="text-sm font-medium text-gray-500">Projected Energy Deficit (2030)</h3><p id="deficit-value" class="mt-2 text-3xl font-bold text-red-600">...</p></div>
+                                     <div class="bg-white p-6 rounded-xl shadow-md"><h3 class="font-semibold text-lg mb-2">Key Insights & Recommendations</h3><p id="insights-text" class="text-sm text-gray-600">Adjust controls and run simulation.</p></div>
+                                 </div>
+                             </div>
+                       </div>
+                </div>
+
+                <div id="content-comparison" class="hidden">
+                    <div class="mb-6 bg-white p-4 rounded-xl shadow-md"><label for="comparison-select" class="block text-sm font-medium text-gray-700">Select Countries to Compare</label><select id="comparison-select" multiple class="mt-1 block w-full h-60 border-gray-300 rounded-md"></select><p class="text-xs text-gray-500 mt-2">Hold Ctrl (or Cmd) to select multiple.</p></div>
+                    <div class="bg-white p-6 rounded-xl shadow-md"><h3 class="font-semibold text-lg mb-4">Consumption Comparison (TWh)</h3><div class="chart-container" style="height:450px"><canvas id="comparisonChart"></canvas></div></div>
+                </div>
+            </main>
+        </template>
+    </div>
+
+<script>
+    // --- GLOBAL STATE ---
+    const chartObjects = {};
+    let dashboardData = {};
+
+    const MODEL_COLORS = {
+        "ARIMA": "#EF4444", 
+        "LinearRegression": "#F59E0B", 
+        "Holt": "#84CC16", 
+        "SARIMAX": "#10B981", 
+        "Prophet": "#06B6D4", 
+        "Theta": "#3B82F6", 
+        "LSTM": "#8B5CF6", 
+    };
+
+    // --- MAIN APP LOGIC ---
+    document.addEventListener('DOMContentLoaded', async () => {
+        const appContainer = document.getElementById('app-container');
+        const loadingState = document.getElementById('loading-state');
+        const template = document.getElementById('dashboard-template');
+
+        try {
+            const response = await fetch('dashboard_data.json');
+            if (!response.ok) throw new Error(`Could not load data file (status: ${response.status})`);
+            dashboardData = await response.json();
+
+            loadingState.remove();
+            appContainer.appendChild(template.content.cloneNode(true));
+
+            populateKPIs();
+            initGlobalCharts();
+            populateAllDropdowns();
+            updateCountryCharts(); 
+            updateComparisonChart();
+            runSimulation(true);
+            setupEventListeners();
+        } catch (error) {
+            console.error("Initialization Error:", error); // Log the full error
+            loadingState.innerHTML = `<h2 class="text-2xl font-bold text-red-700">Error</h2><p class="text-red-600 mt-2">Failed to initialize dashboard. Please ensure 'dashboard_data.json' is available and the backend script has been run. <br><small>Details: ${error.message}</small></p>`;
+        }
+    });
+    
+    // --- UI FUNCTIONS ---
+    function populateKPIs() {
+        const kpi = dashboardData.kpi;
+        if (!kpi) { console.error("KPI data missing"); return; } // Add check
+        document.getElementById('kpi-total-gen').textContent = `${(kpi.totalGenerationTWh / 1000).toFixed(1)}K TWh`;
+        document.getElementById('kpi-renewable-share').textContent = `${kpi.renewableSharePercentage.toFixed(1)}%`;
+        document.getElementById('kpi-top-consumer').textContent = kpi.topConsumer.name;
+        document.getElementById('kpi-top-consumer-val').textContent = `${kpi.topConsumer.valueTWh.toFixed(0)} TWh in ${kpi.topConsumer.year}`;
+    }
+    
+    function populateAllDropdowns() {
+        if (!dashboardData.timeSeries || !dashboardData.timeSeries.countryConsumption) {
+             console.error("TimeSeries data missing for dropdowns"); return; // Add check
+        }
+        const allCountries = Object.keys(dashboardData.timeSeries.countryConsumption).filter(k => k !== 'years' && k !== 'forecasts');
+        const selects = {
+            country: document.getElementById('country-select'),
+            sim: document.getElementById('sim-country-select'),
+            comp: document.getElementById('comparison-select')
+        };
+        // Check if elements exist before adding options
+        if (!selects.country || !selects.sim || !selects.comp) {
+            console.error("One or more select elements not found"); return;
+        }
+        allCountries.forEach(country => {
+            selects.country.add(new Option(country, country));
+            selects.sim.add(new Option(country, country));
+            selects.comp.add(new Option(country, country));
+        });
+        selects.country.value = 'India';
+        selects.sim.value = 'India';
+        ['China', 'United States', 'India'].forEach(c => {
+            const opt = Array.from(selects.comp.options).find(o => o.value === c);
+            if(opt) opt.selected = true;
+        });
+    }
+
+    function setupEventListeners() {
+        // Use try...catch for safety in case elements don't exist yet
+        try {
+            document.getElementById('country-select').addEventListener('change', updateCountryCharts);
+            
+            document.querySelectorAll('.model-button').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    e.currentTarget.classList.toggle('model-button-active');
+                    updateCountryCharts();
+                });
+            });
+
+            document.getElementById('comparison-select').addEventListener('change', updateComparisonChart);
+            document.getElementById('sim-country-select').addEventListener('change', () => runSimulation());
+            document.getElementById('gdp-slider').addEventListener('input', (e) => document.getElementById('gdp-value').textContent = e.target.value);
+            document.getElementById('carbon-slider').addEventListener('input', (e) => document.getElementById('carbon-value').textContent = e.target.value);
+            document.getElementById('investment-slider').addEventListener('input', (e) => document.getElementById('investment-value').textContent = e.target.value);
+        } catch(error) {
+            console.error("Error setting up event listeners:", error);
+        }
+    }
+    
+    function changeTab(tabName) {
+        try {
+            ['dashboard', 'country', 'simulation', 'comparison'].forEach(tab => {
+                const contentEl = document.getElementById(`content-${tab}`);
+                const tabEl = document.getElementById(`tab-${tab}`);
+                if (contentEl) contentEl.classList.add('hidden');
+                if (tabEl) {
+                    tabEl.classList.remove('tab-active');
+                    tabEl.classList.add('tab-inactive');
+                }
+            });
+            const activeContentEl = document.getElementById(`content-${tabName}`);
+            const activeTabEl = document.getElementById(`tab-${tabName}`);
+            if (activeContentEl) activeContentEl.classList.remove('hidden');
+            if (activeTabEl) {
+                activeTabEl.classList.add('tab-active');
+                activeTabEl.classList.remove('tab-inactive');
+            }
+            // Resize charts after a small delay to ensure container is visible
+            setTimeout(() => Object.values(chartObjects).forEach(chart => chart && typeof chart.resize === 'function' && chart.resize()), 50);
+        } catch(error) {
+            console.error("Error changing tab:", error);
+        }
+    }
+
+    // --- CHARTING FUNCTIONS ---
+    function initGlobalCharts() {
+        try {
+            if (!dashboardData.charts) { console.error("Global chart data missing"); return; }
+            const { globalGenerationMix, globalRenewableMix, topCountriesGeneration } = dashboardData.charts;
+            
+            // Generation Mix
+            const genMixCtx = document.getElementById('generationMixChart');
+            if (genMixCtx && globalGenerationMix) {
+                if(chartObjects.generationMix) chartObjects.generationMix.destroy();
+                chartObjects.generationMix = new Chart(genMixCtx, {type: 'doughnut', data: {labels: globalGenerationMix.labels, datasets: [{data: globalGenerationMix.values, backgroundColor: ['#4f46e5', '#334155']}]}, options: {responsive: true, maintainAspectRatio: false}});
+            }
+            
+            // Renewable Mix
+            const renMixCtx = document.getElementById('renewableMixChart');
+            if(renMixCtx && globalRenewableMix) {
+                 if(chartObjects.renewableMix) chartObjects.renewableMix.destroy();
+                 chartObjects.renewableMix = new Chart(renMixCtx, {type: 'bar', data: {labels: globalRenewableMix.labels, datasets: [{label: 'Contribution (TWh)', data: globalRenewableMix.values, backgroundColor: '#3b82f6'}]}, options: {responsive: true, maintainAspectRatio: false, indexAxis: 'y'}});
+            }
+            
+            // Top Countries
+            const topCountriesCtx = document.getElementById('topCountriesChart');
+            if(topCountriesCtx && topCountriesGeneration) {
+                 if(chartObjects.topCountries) chartObjects.topCountries.destroy();
+                 chartObjects.topCountries = new Chart(topCountriesCtx, {type: 'bar', data: {labels: topCountriesGeneration.countries, datasets: [{label: 'Hydro', data: topCountriesGeneration.sources.Hydro, backgroundColor: '#3b82f6', stack: '1'}, {label: 'Biofuel', data: topCountriesGeneration.sources.Biofuel, backgroundColor: '#84cc16', stack: '1'}, {label: 'Solar', data: topCountriesGeneration.sources.Solar, backgroundColor: '#f59e0b', stack: '1'}, {label: 'Geothermal', data: topCountriesGeneration.sources.Geothermal, backgroundColor: '#ef4444', stack: '1'}]}, options: {responsive: true, maintainAspectRatio: false, scales: {x: {stacked: true}, y: {stacked: true}}}});
+            }
+        } catch(error) {
+             console.error("Error initializing global charts:", error);
+        }
+    }
+    
+    function updateCountryCharts() {
+        try {
+             // Ensure data is loaded
+             if (!dashboardData.timeSeries || !dashboardData.timeSeries.countryConsumption) {
+                  console.error("Country chart data not ready.");
+                  return; 
+             }
+
+            const countrySelect = document.getElementById('country-select');
+            const country = countrySelect ? countrySelect.value : null; // Handle potential null
+            if (!country) return; // Exit if no country selected or element not found
+
+            const selectedButtons = document.querySelectorAll('.model-button-active');
+            const selectedModels = Array.from(selectedButtons).map(btn => btn.dataset.model);
+            
+            const { years, forecasts, ...countries } = dashboardData.timeSeries.countryConsumption;
+            const countryData = countries[country] || [];
+            
+            // --- Update historical consumption chart ---
+            const trendCtx = document.getElementById('countryConsumptionChart');
+            if (trendCtx) {
+                const trendData = { labels: years, datasets: [{ label: `${country} Consumption`, data: countryData, borderColor: '#4f46e5', tension: 0.2, fill: true, backgroundColor: 'rgba(79, 70, 229, 0.1)' }] };
+                if(chartObjects.countryConsumption) chartObjects.countryConsumption.destroy();
+                chartObjects.countryConsumption = new Chart(trendCtx, {type: 'line', data: trendData, options: {responsive: true, maintainAspectRatio: false}});
+            } else {
+                 console.error("Canvas element 'countryConsumptionChart' not found.");
+            }
+
+            // --- Update forecast chart ---
+            const forecastCtx = document.getElementById('countryForecastChart');
+            if (!forecastCtx) {
+                 console.error("Canvas element 'countryForecastChart' not found.");
+                 return;
+            }
+
+            const historicalDataset = {
+                label: 'Historical',
+                data: countryData,
+                borderColor: '#4f46e5',
+                borderWidth: 3,
+                tension: 0.2
+            };
+
+            let forecastYears = [];
+            const countryForecasts = forecasts[country]; // Get forecasts for the selected country
+
+            // Check if countryForecasts exists and is an object
+            if (countryForecasts && typeof countryForecasts === 'object') {
+                const firstValidModelKey = Object.keys(countryForecasts).find(m => countryForecasts[m] && countryForecasts[m].years);
+                if (firstValidModelKey) {
+                    forecastYears = countryForecasts[firstValidModelKey].years;
+                }
+            } else {
+                 console.warn(`No forecast data found for country: ${country}`);
+            }
+
+            const allLabels = [...(years || []), ...(forecastYears || [])]; // Ensure years is an array
+
+            const forecastDatasets = selectedModels.map(modelName => {
+                // Ensure countryForecasts exists before accessing modelName
+                const forecast = (countryForecasts && countryForecasts[modelName]) ? countryForecasts[modelName] : null;
+                
+                if (!forecast || !forecast.values) return null; 
+                
+                // Ensure years exists before calculating length
+                const historicalYearsLength = years ? years.length : 0;
+
+                return {
+                    label: modelName,
+                    data: [...new Array(historicalYearsLength).fill(null), ...forecast.values], 
+                    borderColor: MODEL_COLORS[modelName] || '#6B7280', // Default color if not found
+                    borderDash: [5, 5],
+                    borderWidth: 2,
+                    tension: 0.2,
+                    fill: false
+                };
+            }).filter(ds => ds !== null); 
+
+            // Update title
+            const forecastTitle = document.getElementById('forecast-chart-title');
+            if (forecastTitle) {
+                if (selectedModels.length === 0) {
+                    forecastTitle.textContent = "7-Year Consumption Forecast (Select a model)";
+                } else if (selectedModels.length === 1) {
+                    forecastTitle.textContent = `7-Year Consumption Forecast (${selectedModels[0]})`;
+                } else {
+                    forecastTitle.textContent = `7-Year Consumption Forecast (Comparing ${selectedModels.length} models)`;
+                }
+            }
+
+            // Render chart
+            if(chartObjects.countryForecast) chartObjects.countryForecast.destroy();
+            chartObjects.countryForecast = new Chart(forecastCtx, {
+                type: 'line', 
+                data: {
+                    labels: allLabels,
+                    datasets: [historicalDataset, ...forecastDatasets] 
+                }, 
+                options: {
+                    responsive: true, 
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top', // Make legend more visible if many models
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                        }
+                    },
+                     scales: { // Optional: Ensure y-axis starts at 0 if desired
+                         y: {
+                             beginAtZero: true 
+                         }
+                     }
+                }
+            });
+
+        } catch(error) {
+             console.error("Error updating country charts:", error);
+        }
+    }
+    
+    function updateComparisonChart() {
+         try {
+             if (!dashboardData.timeSeries || !dashboardData.timeSeries.countryConsumption) {
+                  console.error("Comparison chart data not ready.");
+                  return; 
+             }
+             const comparisonSelect = document.getElementById('comparison-select');
+             if (!comparisonSelect) return;
+
+             const selected = Array.from(comparisonSelect.selectedOptions).map(opt => opt.value);
+             const { years, forecasts, ...countries } = dashboardData.timeSeries.countryConsumption; // Exclude forecasts
+             const colors = ['#4f46e5', '#10b981', '#ef4444', '#f59e0b', '#8b5cf6', '#d946ef', '#64748b']; // Added more colors
+             
+             const datasets = selected.map((country, i) => ({ 
+                 label: country, 
+                 data: countries[country] || [], 
+                 borderColor: colors[i % colors.length], 
+                 fill: false, 
+                 tension: 0.2 
+             }));
+             
+             const comparisonCtx = document.getElementById('comparisonChart');
+             if (comparisonCtx) {
+                 if(chartObjects.comparison) chartObjects.comparison.destroy();
+                 chartObjects.comparison = new Chart(comparisonCtx, {type: 'line', data: {labels: years || [], datasets: datasets}, options: {responsive: true, maintainAspectRatio: false}});
+             } else {
+                 console.error("Canvas element 'comparisonChart' not found.");
+             }
+         } catch(error) {
+             console.error("Error updating comparison chart:", error);
+         }
+    }
+
+    function runSimulation(isInitial = false) {
+         try {
+             if (!dashboardData.timeSeries || !dashboardData.timeSeries.countryConsumption) {
+                  console.error("Simulation data not ready.");
+                  return; 
+             }
+             const simCountrySelect = document.getElementById('sim-country-select');
+             const gdpSlider = document.getElementById('gdp-slider');
+             const investmentSlider = document.getElementById('investment-slider');
+             const deficitValueEl = document.getElementById('deficit-value');
+             const insightsTextEl = document.getElementById('insights-text');
+             const supplyDemandCtx = document.getElementById('supplyDemandChart');
+             
+             // Check if elements exist
+             if (!simCountrySelect || !gdpSlider || !investmentSlider || !deficitValueEl || !insightsTextEl || !supplyDemandCtx) {
+                 console.error("One or more simulation elements not found.");
+                 return;
+             }
+
+             if (!isInitial) {
+                 deficitValueEl.textContent = '...';
+                 insightsTextEl.textContent = 'Recalculating...';
+             }
+             
+             const country = simCountrySelect.value;
+             const countryData = dashboardData.timeSeries.countryConsumption[country] || [];
+             
+             // Handle case where last value might be NaN or missing
+             let lastValue = 500; // Default fallback
+             for (let i = countryData.length - 1; i >= 0; i--) {
+                 if (countryData[i] !== null && !isNaN(countryData[i])) {
+                     lastValue = countryData[i];
+                     break;
+                 }
+             }
+
+             const gdp = parseFloat(gdpSlider.value);
+             const investment = parseFloat(investmentSlider.value);
+
+             // Generate 8 years of forecast data starting from the year AFTER the last historical year
+             const lastHistoricalYear = dashboardData.timeSeries.countryConsumption.years ? dashboardData.timeSeries.countryConsumption.years[dashboardData.timeSeries.countryConsumption.years.length - 1] : new Date().getFullYear();
+             const simLabels = Array(8).fill(0).map((_, i) => lastHistoricalYear + 1 + i);
+
+             const demand = simLabels.map((_, i) => lastValue * (1 + (gdp / 100)) ** (i + 1));
+             const supply = simLabels.map((_, i) => lastValue * (1 + (investment / 2000)) ** (i + 1)); // Simplified supply model
+             
+             // Deficit calculation for a specific future year (e.g., 2030)
+             const targetYear = 2030;
+             const targetIndex = simLabels.indexOf(targetYear);
+             let deficit = 0;
+             if (targetIndex !== -1 && demand.length > targetIndex && supply.length > targetIndex) {
+                 deficit = demand[targetIndex] - supply[targetIndex];
+             } else {
+                 // If 2030 isn't in the range, use the last calculated values
+                 deficit = demand[demand.length - 1] - supply[supply.length - 1];
+                 console.warn("Target year 2030 not in simulation range, using last year's deficit.");
+             }
+
+             const data = { 
+                 labels: simLabels, 
+                 datasets: [
+                     { label: 'Projected Demand', data: demand, borderColor: '#ef4444', tension: 0.1, fill: false }, 
+                     { label: 'Projected Supply', data: supply, borderColor: '#10b981', tension: 0.1, fill: false }
+                 ] 
+             };
+             
+             if (chartObjects.supplyDemand) chartObjects.supplyDemand.destroy();
+             chartObjects.supplyDemand = new Chart(supplyDemandCtx, { type: 'line', data, options: { responsive: true, maintainAspectRatio: false } });
+             
+             deficitValueEl.textContent = `${deficit.toFixed(0)} TWh`;
+             deficitValueEl.classList.toggle('text-red-600', deficit > 0);
+             deficitValueEl.classList.toggle('text-green-600', deficit <= 0);
+             insightsTextEl.textContent = deficit > 0 ? `A deficit is projected for ${targetYear}. Investment may need to increase, or demand-side measures considered.` : `A surplus is projected for ${targetYear}. Current/planned supply appears adequate based on this model.`;
+
+         } catch(error) {
+              console.error("Error running simulation:", error);
+         }
+    }
+</script>
+
+</body>
+</html>
